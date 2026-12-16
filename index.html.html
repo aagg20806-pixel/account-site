@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบรายรับรายจ่าย</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--primary:#4f46e5;--income:#16a34a;--expense:#dc2626;--bg:#f1f5f9;--text:#1e293b;--muted:#64748b;--border:#e2e8f0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Prompt',sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+.hidden{display:none!important}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#4f46e5,#7c3aed)}
+.login-box{background:#fff;padding:32px;border-radius:16px;width:90%;max-width:360px;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.login-box h1{font-size:22px;margin-bottom:4px}
+.login-box p{color:var(--muted);font-size:13px;margin-bottom:12px}
+header{background:var(--primary);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+header h1{font-size:18px;font-weight:500}
+nav{display:flex;gap:4px;flex-wrap:wrap;background:#fff;padding:8px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+nav button{background:none;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-family:inherit;font-size:14px;color:var(--muted)}
+nav button.active{background:#eef2ff;color:var(--primary);font-weight:500}
+main{padding:20px;max-width:1200px;margin:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:16px}
+.card,.panel{background:#fff;border-radius:12px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.panel{margin-bottom:16px}
+.card .label{color:var(--muted);font-size:13px}
+.card .value{font-size:24px;font-weight:600;margin-top:6px}
+.grid2{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.panel h2{font-size:16px;margin-bottom:12px;font-weight:500}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-family:inherit;font-size:14px}
+.btn{padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-family:inherit;font-size:14px;background:var(--primary);color:#fff}
+.btn.sm{padding:5px 10px;font-size:12px}
+.btn.gray{background:#e2e8f0;color:var(--text)}
+.btn.red{background:var(--expense)} .btn.green{background:var(--income)}
+.type-toggle{display:flex;gap:8px}
+.type-toggle button{flex:1;padding:12px;border:2px solid var(--border);background:#fff;border-radius:8px;cursor:pointer;font-family:inherit;font-size:15px}
+.type-toggle button.on.income{border-color:var(--income);background:#f0fdf4;color:var(--income)}
+.type-toggle button.on.expense{border-color:var(--expense);background:#fef2f2;color:var(--expense)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>div{flex:1;min-width:140px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--border);text-align:left}
+th{background:#f8fafc;font-weight:500;color:var(--muted)}
+.num{text-align:right!important;white-space:nowrap}
+.inc{color:var(--income)} .exp{color:var(--expense)}
+.table-wrap{overflow-x:auto}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:100;cursor:pointer}
+.modal img{max-width:90vw;max-height:85vh;border-radius:8px}
+.toast{position:fixed;bottom:20px;right:20px;background:#1e293b;color:#fff;padding:12px 18px;border-radius:8px;z-index:200}
+.tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px}
+.tag.income{background:#dcfce7;color:var(--income)} .tag.expense{background:#fee2e2;color:var(--expense)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;padding:6px 10px;border-radius:20px;margin:4px;font-size:13px}
+.chip button{border:none;background:none;cursor:pointer;color:var(--expense)}
+@media print{header,nav,.no-print{display:none!important}body{background:#fff}.panel{box-shadow:none}main{padding:0}}
+</style>
+</head>
+<body>
+
+<!-- ===== หน้าเข้าสู่ระบบ ===== -->
+<section id="login">
+  <div class="login-box">
+    <h1>💼 ระบบรายรับรายจ่าย</h1>
+    <p>ทดลองใช้: owner / 1234 (เจ้าของ) หรือ staff / 1234 (พนักงาน)</p>
+    <label>ชื่อผู้ใช้</label><input id="lu" autocomplete="username">
+    <label>รหัสผ่าน</label><input id="lp" type="password" autocomplete="current-password">
+    <button class="btn" style="width:100%;margin-top:16px" onclick="login()">เข้าสู่ระบบ</button>
+  </div>
+</section>
+
+<!-- ===== ตัวแอป ===== -->
+<div id="app" class="hidden">
+  <header>
+    <h1>💼 ระบบรายรับรายจ่าย</h1>
+    <div><span id="userInfo"></span> <button class="btn sm gray" onclick="logout()">ออกจากระบบ</button></div>
+  </header>
+  <nav>
+    <button data-page="dashboard" data-owner>📊 ภาพรวม</button>
+    <button data-page="add">➕ บันทึกรายการ</button>
+    <button data-page="history" data-owner>📋 ประวัติ</button>
+    <button data-page="report" data-owner>📑 รายงาน</button>
+    <button data-page="settings" data-owner>⚙️ ตั้งค่า</button>
+  </nav>
+  <main>
+    <!-- 1. Dashboard -->
+    <section id="page-dashboard" class="page hidden">
+      <div class="cards">
+        <div class="card"><div class="label">💰 เงินสดคงเหลือ</div><div class="value" id="dBalance"></div></div>
+        <div class="card"><div class="label">📈 รายรับเดือนนี้</div><div class="value inc" id="dIncome"></div></div>
+        <div class="card"><div class="label">📉 รายจ่ายเดือนนี้</div><div class="value exp" id="dExpense"></div></div>
+        <div class="card"><div class="label">🧾 กำไรเดือนนี้</div><div class="value" id="dProfit"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h2>รายรับ-รายจ่าย 12 เดือนย้อนหลัง</h2><div style="height:300px"><canvas id="barChart"></canvas></div></div>
+        <div class="panel"><h2>สัดส่วนค่าใช้จ่ายเดือนนี้</h2><div style="height:300px"><canvas id="pieChart"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- 2. บันทึกรายการ -->
+    <section id="page-add" class="page hidden">
+      <div class="panel" style="max-width:600px;margin:0 auto 16px">
+        <h2>บันทึกรายการ</h2>
+        <div class="type-toggle">
+          <button id="tIncome" class="income on" onclick="setType('income')">+ รายรับ</button>
+          <button id="tExpense" class="expense" onclick="setType('expense')">− รายจ่าย</button>
+        </div>
+        <label>จำนวนเงิน (บาท)</label><input type="number" id="fAmount" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+        <label>หมวดหมู่</label><select id="fCat"></select>
+        <label>วันที่</label><input type="date" id="fDate">
+        <label>รายละเอียด</label><input id="fNote" placeholder="เช่น ขายสินค้าหน้าร้าน">
+        <label>แนบสลิป / ใบเสร็จ (ไม่บังคับ)</label><input type="file" id="fFile" accept="image/*">
+        <img id="fPreview" class="hidden" style="max-width:150px;margin-top:8px;border-radius:8px">
+        <button class="btn" style="width:100%;margin-top:16px" onclick="saveTx()">💾 บันทึก</button>
+      </div>
+      <div class="panel" style="max-width:600px;margin:auto"><h2>รายการล่าสุดที่คุณบันทึก</h2><div id="recentList"></div></div>
+    </section>
+
+    <!-- 3a. ประวัติ -->
+    <section id="page-history" class="page hidden">
+      <div class="panel no-print">
+        <div class="row">
+          <div><label>ตั้งแต่วันที่</label><input type="date" id="hFrom"></div>
+          <div><label>ถึงวันที่</label><input type="date" id="hTo"></div>
+          <div><label>ประเภท</label><select id="hType"><option value="">ทั้งหมด</option><option value="income">รายรับ</option><option value="expense">รายจ่าย</option></select></div>
+          <div><label>หมวดหมู่</label><select id="hCat"></select></div>
+          <div><label>ค้นหา</label><input id="hSearch" placeholder="คำค้นหา"></div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn gray" onclick="clearFilter()">ล้างตัวกรอง</button>
+          <button class="btn green" onclick="exportHistoryExcel()">⬇ ส่งออก Excel</button>
+          <button class="btn red" onclick="window.print()">⬇ ส่งออก PDF</button>
+        </div>
+      </div>
+      <div class="panel"><h2>ประวัติการทำรายการ</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>วันที่</th><th>ประเภท</th><th>หมวดหมู่</th><th>รายละเอียด</th><th class="num">จำนวนเงิน</th><th>ผู้บันทึก</th><th class="no-print">สลิป</th><th class="no-print"></th></tr></thead>
+          <tbody id="hBody"></tbody><tfoot id="hFoot"></tfoot>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- 3b. รายงาน -->
+    <section id="page-report" class="page hidden">
+      <div class="panel no-print"><div class="row">
+        <div><label>รูปแบบรายงาน</label><select id="rMode"><option value="month">รายเดือน</option><option value="year">รายปี</option></select></div>
+        <div id="rMonthBox"><label>เดือน</label><input type="month" id="rMonth"></div>
+        <div id="rYearBox" class="hidden"><label>ปี (ค.ศ.)</label><input type="number" id="rYear"></div>
+        <div style="display:flex;gap:8px"><button class="btn green" onclick="exportReportExcel()">⬇ Excel</button><button class="btn red" onclick="window.print()">⬇ PDF</button></div>
+      </div></div>
+      <div class="panel"><div id="reportContent"></div></div>
+    </section>
+
+    <!-- 4. ตั้งค่า -->
+    <section id="page-settings" class="page hidden">
+      <div class="panel"><h2>💵 ยอดเงินสดยกมา (ยอดตั้งต้น)</h2>
+        <div class="row"><div><input type="number" id="sOpening"></div><div style="flex:0"><button class="btn" onclick="saveOpening()">บันทึก</button></div></div>
+      </div>
+      <div class="grid2" style="grid-template-columns:1fr 1fr">
+        <div class="panel"><h2 class="inc">หมวดหมู่รายรับ</h2><div id="cat_income"></div>
+          <div class="row" style="margin-top:8px"><div><input id="newCat_income" placeholder="ชื่อหมวดหมู่ใหม่"></div><div style="flex:0"><button class="btn" onclick="addCat('income')">เพิ่ม</button></div></div></div>
+        <div class="panel"><h2 class="exp">หมวดหมู่รายจ่าย</h2><div id="cat_expense"></div>
+          <div class="row" style="margin-top:8px"><div><input id="newCat_expense" placeholder="ชื่อหมวดหมู่ใหม่"></div><div style="flex:0"><button class="btn" onclick="addCat('expense')">เพิ่ม</button></div></div></div>
+      </div>
+      <div class="panel"><h2>👥 ผู้ใช้งานและสิทธิ์</h2>
+        <div class="table-wrap"><table><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>สิทธิ์</th><th></th></tr></thead><tbody id="userBody"></tbody></table></div>
+        <div class="row" style="margin-top:12px">
+          <div><label>ชื่อผู้ใช้ (a-z, 0-9)</label><input id="nuUser"></div>
+          <div><label>ชื่อที่แสดง</label><input id="nuName"></div>
+          <div><label>รหัสผ่าน</label><input id="nuPass" type="password"></div>
+          <div><label>สิทธิ์</label><select id="nuRole"><option value="staff">พนักงาน (บันทึกอย่างเดียว)</option><option value="owner">เจ้าของ (ดูได้ทั้งหมด)</option></select></div>
+          <div style="flex:0"><button class="btn" onclick="addUser()">เพิ่มผู้ใช้</button></div>
+        </div>
+      </div>
+      <div class="panel"><h2>🛡️ สำรองและกู้คืนข้อมูล</h2>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:12px">สำรองล่าสุด: <span id="lastBackup">-</span></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn green" onclick="backup()">⬇ ดาวน์โหลดไฟล์สำรอง</button>
+          <label class="btn gray" style="margin:0;color:var(--text)">⬆ กู้คืนจากไฟล์<input type="file" accept=".json" class="hidden" onchange="restore(event)"></label>
+          <button class="btn gray" onclick="demoData()">🧪 สร้างข้อมูลตัวอย่าง</button>
+          <button class="btn red" onclick="clearAll()">🗑 ลบรายการทั้งหมด</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ===== ตัวช่วยทั่วไป ===== */
+const $ = id => document.getElementById(id);
+const LS = { get:(k,d)=>JSON.parse(localStorage.getItem(k)) ?? d, set:(k,v)=>localStorage.setItem(k,JSON.stringify(v)) };
+const fmt = n => new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB'}).format(n||0);
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TH_M = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TH_MF = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#64748b','#14b8a6'];
+const DEFAULT_CATS = [
+  {id:'i1',type:'income',name:'รายได้จากการขาย'},{id:'i2',type:'income',name:'รายได้จากบริการ'},{id:'i3',type:'income',name:'รายได้อื่นๆ'},
+  {id:'e1',type:'expense',name:'ต้นทุนสินค้า/วัตถุดิบ'},{id:'e2',type:'expense',name:'ค่าจ้างพนักงาน'},{id:'e3',type:'expense',name:'ค่าเช่า (Fixed Cost)'},
+  {id:'e4',type:'expense',name:'ค่าน้ำ-ค่าไฟ'},{id:'e5',type:'expense',name:'ค่าการตลาด'},{id:'e6',type:'expense',name:'ค่าใช้จ่ายอื่นๆ'}
+];
+let currentUser=null, curType='income', curPage='add', charts={}, reportRows=[];
+
+function localDate(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function thaiDate(s){const [y,m,d]=s.split('-');return `${+d} ${TH_M[m-1]} ${+y+543}`}
+function thaiMonth(ym){const [y,m]=ym.split('-');return `${TH_MF[m-1]} ${+y+543}`}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2500)}
+const getTx=()=>LS.get('fin_tx',[]), getCats=()=>LS.get('fin_cats',DEFAULT_CATS);
+const sumType=(arr,type)=>arr.filter(t=>t.type===type).reduce((s,t)=>s+t.amount,0);
+function save(k,v){try{LS.set(k,v);return true}catch(e){toast('พื้นที่จัดเก็บเต็ม กรุณาสำรองข้อมูลก่อน');return false}}
+
+async function sha256(s){
+  if(window.crypto?.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+  let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return 'x'+h;
+}
+
+/* ===== เข้าสู่ระบบ / สิทธิ์ ===== */
+async function login(){
+  const u=$('lu').value.trim(), p=await sha256($('lp').value);
+  const user=LS.get('fin_users',[]).find(x=>x.username===u&&x.password===p);
+  if(!user) return toast('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
+  sessionStorage.setItem('fin_session',u); startApp(user);
+}
+function startApp(user){
+  currentUser=user;
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('userInfo').textContent=`👤 ${user.name} (${user.role==='owner'?'เจ้าของ':'พนักงาน'})`;
+  document.querySelectorAll('[data-owner]').forEach(el=>el.classList.toggle('hidden',user.role!=='owner'));
+  showPage(user.role==='owner'?'dashboard':'add');
+  if(user.role==='owner'){ // เตือนสำรองข้อมูลทุก 7 วัน
+    const last=LS.get('fin_lastBackup',null);
+    if(!last||(Date.now()-new Date(last))/864e5>7) setTimeout(()=>toast('⚠️ ไม่ได้สำรองข้อมูลเกิน 7 วัน แนะนำให้สำรองที่เมนูตั้งค่า'),800);
+  }
+}
+function logout(){sessionStorage.removeItem('fin_session');location.reload()}
+function showPage(p){
+  if(currentUser.role!=='owner') p='add';
+  curPage=p;
+  document.querySelectorAll('.page').forEach(s=>s.classList.toggle('hidden',s.id!=='page-'+p));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));
+  ({dashboard:renderDashboard,add:()=>{fillCatSelect();renderRecent()},history:renderHistory,report:renderReport,settings:renderSettings})[p]();
+}
+
+/* ===== 1. Dashboard ===== */
+function renderDashboard(){
+  const tx=getTx(), ym=localDate().slice(0,7);
+  const balance=LS.get('fin_opening',0)+sumType(tx,'income')-sumType(tx,'expense');
+  const mtx=tx.filter(t=>t.date.startsWith(ym)), mi=sumType(mtx,'income'), me=sumType(mtx,'expense');
+  $('dBalance').textContent=fmt(balance); $('dIncome').textContent=fmt(mi); $('dExpense').textContent=fmt(me);
+  $('dProfit').textContent=fmt(mi-me); $('dProfit').className='value '+(mi-me>=0?'inc':'exp');
+  if(typeof Chart==='undefined') return;
+
+  const months=[], now=new Date();
+  for(let i=11;i>=0;i--){const x=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(localDate(x).slice(0,7))}
+  const labels=months.map(m=>TH_M[+m.slice(5)-1]+' '+String(+m.slice(0,4)+543).slice(2));
+  charts.bar?.destroy();
+  charts.bar=new Chart($('barChart'),{type:'bar',data:{labels,datasets:[
+    {label:'รายรับ',data:months.map(m=>sumType(tx.filter(t=>t.date.startsWith(m)),'income')),backgroundColor:'#16a34a',borderRadius:4},
+    {label:'รายจ่าย',data:months.map(m=>sumType(tx.filter(t=>t.date.startsWith(m)),'expense')),backgroundColor:'#dc2626',borderRadius:4}
+  ]},options:{responsive:true,maintainAspectRatio:false,plugins:{tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.raw)}`}}}}});
+
+  const g={}; mtx.filter(t=>t.type==='expense').forEach(t=>g[t.category]=(g[t.category]||0)+t.amount);
+  const keys=Object.keys(g), has=keys.length>0;
+  charts.pie?.destroy();
+  charts.pie=new Chart($('pieChart'),{type:'doughnut',data:{labels:has?keys:['ยังไม่มีรายจ่าย'],
+    datasets:[{data:has?Object.values(g):[1],backgroundColor:has?COLORS:['#e2e8f0']}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},
+      tooltip:{enabled:has,callbacks:{label:c=>`${c.label}: ${fmt(c.raw)} (${(c.raw/me*100).toFixed(1)}%)`}}}}});
+}
+
+/* ===== 2. บันทึกรายการ ===== */
+function setType(t){
+  curType=t;
+  $('tIncome').classList.toggle('on',t==='income'); $('tExpense').classList.toggle('on',t==='expense');
+  fillCatSelect();
+}
+function fillCatSelect(){$('fCat').innerHTML=getCats().filter(c=>c.type===curType).map(c=>`<option>${esc(c.name)}</option>`).join('')}
+function compressImage(file,maxW=800){
+  return new Promise(res=>{const r=new FileReader();r.onload=e=>{const img=new Image();img.onload=()=>{
+    const s=Math.min(1,maxW/img.width),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.6))};img.src=e.target.result};r.readAsDataURL(file)});
+}
+async function saveTx(){
+  const amount=parseFloat($('fAmount').value);
+  if(!amount||amount<=0) return toast('กรุณาระบุจำนวนเงิน');
+  if(!$('fCat').value) return toast('กรุณาเพิ่มหมวดหมู่ก่อน');
+  const file=$('fFile').files[0], receipt=file?await compressImage(file):'';
+  const tx=getTx();
+  tx.push({id:uid(),type:curType,amount,category:$('fCat').value,date:$('fDate').value||localDate(),note:$('fNote').value.trim(),
+    receipt,createdBy:currentUser.username,createdByName:currentUser.name,createdAt:new Date().toISOString()});
+  if(save('fin_tx',tx)){
+    toast('บันทึกเรียบร้อย ✓');
+    $('fAmount').value='';$('fNote').value='';$('fFile').value='';$('fPreview').classList.add('hidden');
+    renderRecent();
+  }
+}
+function renderRecent(){
+  const list=getTx().filter(t=>t.createdBy===currentUser.username).slice(-5).reverse();
+  $('recentList').innerHTML=list.length?`<table>${list.map(t=>`<tr><td>${thaiDate(t.date)}</td><td>${esc(t.category)}</td>
+    <td class="num ${t.type==='income'?'inc':'exp'}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</td></tr>`).join('')}</table>`
+    :'<p style="color:#94a3b8">ยังไม่มีรายการ</p>';
+}
+
+/* ===== 3a. ประวัติการทำรายการ ===== */
+function filteredTx(){
+  const f=$('hFrom').value,to=$('hTo').value,ty=$('hType').value,c=$('hCat').value,q=$('hSearch').value.toLowerCase();
+  return getTx().filter(x=>(!f||x.date>=f)&&(!to||x.date<=to)&&(!ty||x.type===ty)&&(!c||x.category===c)&&
+    (!q||(x.note||'').toLowerCase().includes(q)||x.category.toLowerCase().includes(q)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
+}
+function renderHistory(){
+  const sel=$('hCat').value, names=[...new Set([...getCats().map(c=>c.name),...getTx().map(t=>t.category)])];
+  $('hCat').innerHTML='<option value="">ทั้งหมด</option>'+names.map(n=>`<option ${n===sel?'selected':''}>${esc(n)}</option>`).join('');
+  const list=filteredTx();
+  $('hBody').innerHTML=list.map(t=>`<tr>
+    <td>${thaiDate(t.date)}</td><td><span class="tag ${t.type}">${t.type==='income'?'รายรับ':'รายจ่าย'}</span></td>
+    <td>${esc(t.category)}</td><td>${esc(t.note)}</td>
+    <td class="num ${t.type==='income'?'inc':'exp'}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</td>
+    <td>${esc(t.createdByName)}</td>
+    <td class="no-print">${t.receipt?`<button class="btn sm gray" onclick="viewReceipt('${t.id}')">ดู</button>`:'-'}</td>
+    <td class="no-print"><button class="btn sm red" onclick="deleteTx('${t.id}')">ลบ</button></td></tr>`).join('')
+    ||'<tr><td colspan="8" style="text-align:center;color:#94a3b8">ไม่พบรายการ</td></tr>';
+  const ti=sumType(list,'income'), te=sumType(list,'expense');
+  $('hFoot').innerHTML=`<tr><th colspan="4">รวมรายรับ ${list.filter(t=>t.type==='income').length} รายการ</th><th class="num inc">${fmt(ti)}</th><th colspan="3"></th></tr>
+    <tr><th colspan="4">รวมรายจ่าย ${list.filter(t=>t.type==='expense').length} รายการ</th><th class="num exp">${fmt(te)}</th><th colspan="3"></th></tr>
+    <tr><th colspan="4">คงเหลือสุทธิ</th><th class="num ${ti-te>=0?'inc':'exp'}">${fmt(ti-te)}</th><th colspan="3"></th></tr>`;
+}
+function clearFilter(){['hFrom','hTo','hType','hCat','hSearch'].forEach(id=>$(id).value='');renderHistory()}
+function viewReceipt(id){
+  const t=getTx().find(x=>x.id===id); if(!t) return;
+  const m=document.createElement('div');m.className='modal';m.innerHTML=`<img src="${t.receipt}">`;m.onclick=()=>m.remove();document.body.appendChild(m);
+}
+function deleteTx(id){if(!confirm('ยืนยันการลบรายการนี้?'))return;save('fin_tx',getTx().filter(t=>t.id!==id));renderHistory();toast('ลบแล้ว')}
+function exportHistoryExcel(){
+  if(typeof XLSX==='undefined') return toast('โหลดระบบ Excel ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต');
+  const rows=filteredTx().map(t=>({'วันที่':t.date,'ประเภท':t.type==='income'?'รายรับ':'รายจ่าย','หมวดหมู่':t.category,
+    'รายละเอียด':t.note,'จำนวนเงิน':t.type==='income'?t.amount:-t.amount,'ผู้บันทึก':t.createdByName}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'รายการ');
+  XLSX.writeFile(wb,`รายรับรายจ่าย-${localDate()}.xlsx`);
+}
+
+/* ===== 3b. รายงานกำไร-ขาดทุน ===== */
+function renderReport(){
+  const mode=$('rMode').value;
+  $('rMonthBox').classList.toggle('hidden',mode!=='month'); $('rYearBox').classList.toggle('hidden',mode!=='year');
+  const key=mode==='month'?$('rMonth').value:String($('rYear').value);
+  if(!key) return;
+  const txs=getTx().filter(t=>t.date.startsWith(key));
+  const title=mode==='month'?`งบกำไรขาดทุน ประจำเดือน ${thaiMonth(key)}`:`งบกำไรขาดทุน ประจำปี ${+key+543}`;
+  const group=type=>{const g={};txs.filter(t=>t.type===type).forEach(t=>g[t.category]=(g[t.category]||0)+t.amount);return Object.entries(g).sort((a,b)=>b[1]-a[1])};
+  const inc=group('income'), exp=group('expense'), ti=sumType(txs,'income'), te=sumType(txs,'expense'), net=ti-te;
+  const line=([k,v])=>`<tr><td>&nbsp;&nbsp;&nbsp;${esc(k)}</td><td class="num">${fmt(v)}</td></tr>`;
+  const empty='<tr><td colspan="2" style="color:#94a3b8">&nbsp;&nbsp;&nbsp;— ไม่มีรายการ —</td></tr>';
+  let html=`<h2 style="text-align:center;margin-bottom:16px">${title}</h2>
+  <table><thead><tr><th>รายการ</th><th class="num">จำนวนเงิน (บาท)</th></tr></thead><tbody>
+  <tr><td colspan="2"><b class="inc">รายรับ</b></td></tr>${inc.map(line).join('')||empty}
+  <tr><td><b>รวมรายรับ</b></td><td class="num inc"><b>${fmt(ti)}</b></td></tr>
+  <tr><td colspan="2"><b class="exp">รายจ่าย</b></td></tr>${exp.map(line).join('')||empty}
+  <tr><td><b>รวมรายจ่าย</b></td><td class="num exp"><b>${fmt(te)}</b></td></tr>
+  <tr style="background:#f8fafc"><td><b>${net>=0?'กำไรสุทธิ':'ขาดทุนสุทธิ'}</b></td><td class="num ${net>=0?'inc':'exp'}"><b>${fmt(net)}</b></td></tr>
+  </tbody></table>`;
+  reportRows=[[title],[],['รายการ','จำนวนเงิน (บาท)'],['รายรับ'],...inc.map(([k,v])=>['   '+k,v]),['รวมรายรับ',ti],
+    ['รายจ่าย'],...exp.map(([k,v])=>['   '+k,v]),['รวมรายจ่าย',te],[],[net>=0?'กำไรสุทธิ':'ขาดทุนสุทธิ',net]];
+
+  if(mode==='year'){
+    const rows=TH_MF.map((name,i)=>{const m=`${key}-${String(i+1).padStart(2,'0')}`,mt=txs.filter(t=>t.date.startsWith(m));
+      const a=sumType(mt,'income'),b=sumType(mt,'expense');return [name,a,b,a-b]});
+    html+=`<h2 style="margin:24px 0 12px">สรุปรายเดือน</h2><table><thead><tr><th>เดือน</th><th class="num">รายรับ</th><th class="num">รายจ่าย</th><th class="num">กำไร/ขาดทุน</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${r[0]}</td><td class="num inc">${fmt(r[1])}</td><td class="num exp">${fmt(r[2])}</td><td class="num ${r[3]>=0?'inc':'exp'}">${fmt(r[3])}</td></tr>`).join('')}
+      <tr style="background:#f8fafc"><td><b>รวมทั้งปี</b></td><td class="num inc"><b>${fmt(ti)}</b></td><td class="num exp"><b>${fmt(te)}</b></td><td class="num ${net>=0?'inc':'exp'}"><b>${fmt(net)}</b></td></tr></tbody></table>`;
+    reportRows.push([],['สรุปรายเดือน'],['เดือน','รายรับ','รายจ่าย','กำไร/ขาดทุน'],...rows,['รวมทั้งปี',ti,te,net]);
+  }
+  $('reportContent').innerHTML=html;
+}
+function exportReportExcel(){
+  if(typeof XLSX==='undefined') return toast('โหลดระบบ Excel ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต');
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(reportRows),'งบกำไรขาดทุน');
+  XLSX.writeFile(wb,`งบกำไรขาดทุน-${$('rMode').value==='month'?$('rMonth').value:$('rYear').value}.xlsx`);
+}
+
+/* ===== 4. ตั้งค่า / ผู้ใช้ / สำรองข้อมูล ===== */
+function renderSettings(){
+  $('sOpening').value=LS.get('fin_opening',0);
+  const cats=getCats();
+  ['income','expense'].forEach(t=>$('cat_'+t).innerHTML=cats.filter(c=>c.type===t)
+    .map(c=>`<span class="chip">${esc(c.name)}<button onclick="delCat('${c.id}')">✕</button></span>`).join(''));
+  $('userBody').innerHTML=LS.get('fin_users',[]).map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.name)}</td>
+    <td>${u.role==='owner'?'เจ้าของ':'พนักงาน'}</td>
+    <td>${u.username!==currentUser.username?`<button class="btn sm red" onclick="delUser('${u.username}')">ลบ</button>`:'(คุณ)'}</td></tr>`).join('');
+  const lb=LS.get('fin_lastBackup',null); $('lastBackup').textContent=lb?new Date(lb).toLocaleString('th-TH'):'ยังไม่เคยสำรอง';
+}
+function saveOpening(){save('fin_opening',parseFloat($('sOpening').value)||0);toast('บันทึกยอดยกมาแล้ว')}
+function addCat(type){
+  const name=$('newCat_'+type).value.trim(); if(!name) return;
+  const cats=getCats(); if(cats.some(c=>c.type===type&&c.name===name)) return toast('มีหมวดหมู่นี้แล้ว');
+  cats.push({id:uid(),type,name}); save('fin_cats',cats); $('newCat_'+type).value=''; renderSettings();
+}
+function delCat(id){if(!confirm('ลบหมวดหมู่นี้? (รายการเก่ายังคงอยู่)'))return;save('fin_cats',getCats().filter(c=>c.id!==id));renderSettings()}
+async function addUser(){
+  const username=$('nuUser').value.trim(), name=$('nuName').value.trim(), pass=$('nuPass').value;
+  if(!/^[a-zA-Z0-9_]{3,}$/.test(username)) return toast('ชื่อผู้ใช้ต้องเป็น a-z, 0-9 อย่างน้อย 3 ตัว');
+  if(pass.length<4) return toast('รหัสผ่านอย่างน้อย 4 ตัวอักษร');
+  const users=LS.get('fin_users',[]); if(users.some(u=>u.username===username)) return toast('ชื่อผู้ใช้นี้มีแล้ว');
+  users.push({username,name:name||username,role:$('nuRole').value,password:await sha256(pass)});
+  save('fin_users',users); ['nuUser','nuName','nuPass'].forEach(id=>$(id).value=''); renderSettings(); toast('เพิ่มผู้ใช้แล้ว');
+}
+function delUser(u){if(!confirm(`ลบผู้ใช้ ${u}?`))return;save('fin_users',LS.get('fin_users',[]).filter(x=>x.username!==u));renderSettings()}
+function backup(){
+  const data={tx:getTx(),cats:getCats(),users:LS.get('fin_users',[]),opening:LS.get('fin_opening',0),exportedAt:new Date().toISOString()};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download=`backup-รายรับรายจ่าย-${localDate()}.json`;a.click();
+  LS.set('fin_lastBackup',new Date().toISOString()); renderSettings();
+}
+function restore(e){
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>{try{
+    const d=JSON.parse(r.result); if(!Array.isArray(d.tx)) throw 0;
+    if(!confirm('ข้อมูลปัจจุบันจะถูกแทนที่ทั้งหมด ยืนยัน?')) return;
+    LS.set('fin_tx',d.tx); LS.set('fin_cats',d.cats||DEFAULT_CATS); if(d.users?.length) LS.set('fin_users',d.users); LS.set('fin_opening',d.opening||0);
+    toast('กู้คืนข้อมูลสำเร็จ'); renderSettings();
+  }catch{toast('ไฟล์สำรองไม่ถูกต้อง')}}; r.readAsText(f); e.target.value='';
+}
+function clearAll(){if(!confirm('ลบรายการรายรับรายจ่ายทั้งหมด? (กู้คืนไม่ได้ถ้าไม่ได้สำรองไว้)'))return;LS.set('fin_tx',[]);toast('ลบข้อมูลทั้งหมดแล้ว')}
+function demoData(silent){
+  if(!silent && !confirm('เพิ่มข้อมูลตัวอย่างย้อนหลัง 6 เดือน?')) return;
+  const tx=getTx(), cats=getCats(), now=new Date();
+  for(let m=0;m<6;m++) for(let i=0;i<15;i++){
+    const d=new Date(now.getFullYear(),now.getMonth()-m,1+Math.floor(Math.random()*28)); if(d>now) continue;
+    const type=Math.random()<0.5?'income':'expense', cs=cats.filter(c=>c.type===type); if(!cs.length) continue;
+    tx.push({id:uid(),type,amount:Math.round(Math.random()*(type==='income'?8000:5000)+200),category:cs[Math.floor(Math.random()*cs.length)].name,
+      date:localDate(d),note:'ข้อมูลตัวอย่าง',receipt:'',createdBy:currentUser.username,createdByName:currentUser.name,createdAt:new Date().toISOString()});
+  }
+  save('fin_tx',tx); toast('เพิ่มข้อมูลตัวอย่างแล้ว');
+}
+
+/* ===== เริ่มต้นระบบ ===== */
+(async function init(){
+  if(typeof Chart!=='undefined') Chart.defaults.font.family='Prompt';
+  if(!LS.get('fin_users')) LS.set('fin_users',[
+    {username:'owner',name:'เจ้าของกิจการ',role:'owner',password:await sha256('1234')},
+    {username:'staff',name:'พนักงาน',role:'staff',password:await sha256('1234')}]);
+  if(!localStorage.getItem('fin_demo_done')){
+    currentUser={username:'owner',name:'เจ้าของกิจการ'};
+    demoData(true);
+    currentUser=null;
+    localStorage.setItem('fin_demo_done','1');
+  }
+  $('fDate').value=localDate(); $('rMonth').value=localDate().slice(0,7); $('rYear').value=new Date().getFullYear();
+  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
+  ['hFrom','hTo','hType','hCat','hSearch'].forEach(id=>$(id).addEventListener('input',renderHistory));
+  ['rMode','rMonth','rYear'].forEach(id=>$(id).addEventListener('input',renderReport));
+  $('fFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return $('fPreview').classList.add('hidden');
+    $('fPreview').src=await compressImage(f,300);$('fPreview').classList.remove('hidden')});
+  $('lp').addEventListener('keydown',e=>e.key==='Enter'&&login());
+  window.addEventListener('storage',()=>currentUser&&showPage(curPage)); // อัปเดตอัตโนมัติเมื่อมีการบันทึกจากแท็บอื่น
+  const s=sessionStorage.getItem('fin_session'), u=s&&LS.get('fin_users',[]).find(x=>x.username===s);
+  if(u) startApp(u);
+})();
+</script>
+</body>
+</html>
